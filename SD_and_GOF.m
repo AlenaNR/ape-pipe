@@ -4,8 +4,36 @@ clear
 DataRoot = "Z:\pb\KPP_KPN_joined\Aperiodic\Alena\Data\allApe";
 raw_quest_data = readtable(fullfile(DataRoot, "allApe_raw_quest_data.csv"));
 subscale_data = readtable(fullfile(DataRoot, "allApe_subscale_data.csv"));
+SD_data = readtable(fullfile(DataRoot, "ape_all_participant_data.csv"));
 
 projects = ["AD1", "AD2", "GRK", "ESA", "ESA2"];
+
+%% Descriptives
+
+%loop over projects and output total N, percentage of female in sample, Age
+%Mean, standard deviation and range
+
+data = table2array(SD_data(:,6:7));
+totalSD = extract_SD(data);
+Sample = "Total";
+SD_table = struct2table(totalSD);
+SD_table.Sample = repmat(Sample, height(SD_table), 1);
+
+for projectIndex = 1:numel(projects)
+    project = projects(projectIndex);
+    projectData = SD_data(startsWith(string(SD_data.Project), project), :);
+    projectSD = extract_SD(table2array(projectData(:,6:7)));
+    projectSD_table = struct2table(projectSD);
+    projectSD_table.Sample = repmat(project, height(projectSD_table), 1);
+    SD_table = [SD_table; projectSD_table];
+end
+
+SD_table = movevars(SD_table, "Sample", "Before", 1);
+
+writetable(SD_table, fullfile(DataRoot, "allApe_descriptives_by_project.csv"));
+
+
+%% Reliability
 scaleDefinitions = {
     "ASIbody", "ASI_3", [3 4 7 8 12 15], [], 0, 4, [];
     "ASIcognitive", "ASI_3", [2 5 10 14 16 18], [], 0, 4, [];
@@ -149,4 +177,14 @@ function [a, completeSubjects] = cronbach_alpha(X)
         return;
     end
     a = (itemCount / (itemCount - 1)) * (1 - sum(itemVariances) / totalVariance);
+end
+
+function SD = extract_SD(data)
+    assert(all(~any(isnan(data))), "Nans detected, please check before calculationg SD for this dataset!")
+    SD = struct();
+    SD.N = size(data, 1);
+    SD.Nfemale = numel(find(data(:,1)==0)); % female coded 0, male coded 1
+    SD.AgeRange = [min(data(:,2)) max(data(:,2))];
+    SD.AgeMean = round(mean(data(:,2)), 2);
+    SD.AgeStd = round(std(data(:,2)), 2);
 end
