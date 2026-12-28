@@ -41,8 +41,9 @@ main_table = table('Size', [0, numel(variableNames)], ...
 
 %% LOOP OVER SUBJECTS
 
-for sub = 1:numel(Subjects)
+for sub = 1%:numel(Subjects)
     excluded = false;
+    plotDataAvailable = false;
     subLabel = Subjects(sub).name;
 
     % check in logs
@@ -55,11 +56,11 @@ for sub = 1:numel(Subjects)
     else
         n_epochs_kept = epochRow.n_epochs_kept;
         prop_rejected_total = epochRow.prop_rejected_total;
-        if epochRow.status ~= "success"
+        if epochRow.status ~= "saved"
             excluded = true;
         end
     end
-    if isempty(specRow) || specRow.Status ~= "success"
+    if isempty(specRow) || specRow.Status == "ERROR"
         warning('[WARNING] No specparam info found for %s\n', subLabel)
         excluded = true;
         meanExponent = NaN;
@@ -67,17 +68,28 @@ for sub = 1:numel(Subjects)
         fitError = NaN;
     else
         % load specparam file
+        if contains(cond, "open")
+            condFolder = "eyesopen";
+        elseif contains(cond, "close")
+            condFolder = "eyesclosed";
+        else
+            error('unknown condition specified: %s', cond)
+        end
         subFolder = fullfile(specRoot, subLabel);
         subFile = string(subLabel)+filePattern_SpecParam;
         subFile = erase(subFile, '*');
 
-        files = dir(fullfile(subFolder, cond, subFile));
+        files = dir(fullfile(subFolder, condFolder, subFile));
 
         if ~isempty(files)
             load(fullfile(files(1).folder, files(1).name), 'Options')
-            meanExponent = mean(Options.FOOOF.results.aperiodic_params(:, 2));
-            meanOffset = mean(Options.FOOOF.results.aperiodic_params(:, 1));
-            fitError = mean(Options.FOOOF.results.r_squared);
+            FooofData = Options.FOOOF.data;
+            freqs = Options.FOOOF.freqs;
+            meanExponent = mean([Options.FOOOF.aperiodics.exponent]);
+            meanOffset = mean([Options.FOOOF.aperiodics.offset]);
+            fitError = mean([Options.FOOOF.stats.r_squared]);
+            PSD = getSpecParamArray() % need to write/fix this function
+            plotDataAvailable = true;
         else
             warning('[WARNING] No SpecParam file found for %s\n', subLabel)
             excluded = true;
@@ -89,13 +101,25 @@ for sub = 1:numel(Subjects)
 
     newRow = table(string(subLabel), double(n_epochs_kept), double(prop_rejected_total), ...
                 double(meanExponent), double(meanOffset), double(fitError), logical(excluded), ...
-                'VariableNames', main_table.VariableNames);
+                'VariableNames', variableNames);
     
+    % collect parameters in table
     main_table = [main_table; newRow]; %# AGROW
 
-    % plot PSD and aperiodic fit (fooofResults.data)
+    % plot PSD and aperiodic fit
 
-    % collect parameters in table with columns: subLabel, meanExponent, 
+    if plotDataAvailable
+        cfg = [];
+        cfg.Title = sprintf('%s: Spectrum and fit over all channels (N=%d)', subLabel, size(FooofData,2));
+        cfg.Save = true;
+        cfg.OutputFile = fullfile(subFolder, condFolder, sprintf('%s_spectrum_fit.png', subLabel));
+
+        PSD = FooofData.fooofed_spectrum;
+        Fit = FooofData.ap_fit;
+        
+        plot_spectra_and_fit(freqs, PSD, Fit, cfg);
+    end
+
 
 end
 
@@ -127,4 +151,34 @@ function tableData = readVariablesFromTable(filepath, vars)
     opts = detectImportOptions(filepath);
     opts.SelectedVariableNames = vars;
     tableData = readtable(filepath, opts);
+end
+
+function array = getSpecParamArray()
+    % function to pull aperiodic parameters into array (should get it in correct format for fieldtrip, so this function can also be used for PLS prep!)
+    nChannels = numel(FooofData);
+    nFreqs = numel(freqs);
+    
+    PSD = zeros(nChannels, nFreqs);
+    Fit = zeros(nChannels, nFreqs);
+    
+    for ch = 1:nChannels
+        psdVector = FooofData(ch).fooofed_spectrum(:);
+        fitVector = FooofData(ch).ap_fit(:);
+    
+        if numel(psdVector) ~= nFreqs
+            error('Channel %d has %d PSD values; expected %d.', ...
+                ch, numel(psdVector), nFreqs);
+        end
+        if numel(fitVector) ~= nFreqs
+            error('Channel %d has %d fit values; expected %d.', ...
+                ch, numel(fitVector), nFreqs);
+        end
+    
+        PSD(ch, :) = psdVector.';
+        Fit(ch, :) = fitVector.';
+    end
+    
+    size(PSD)  % should be [59 915]
+    size(Fit)  % should be [59 915]
+
 end
