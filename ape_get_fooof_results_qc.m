@@ -31,8 +31,13 @@ specparam_info = readVariablesFromTable(specparam_log, vars_SpecParamLog);
 Subjects = dir(fullfile(specRoot, 'sub*'));
 Subjects = Subjects([Subjects.isdir]);
 
-main_table = table('Size', [0, 6], 'VariableTypes', {'string', 'double', 'double', 'double', 'double', 'double', 'logical'}, ...
-    'VariableNames', {'subLabel', 'n_epochs_kept', 'prop_rejected_total', 'meanExponent', 'meanOffset', 'fitError', 'excluded'});
+variableTypes = {'string', 'double', 'double', 'double', 'double', 'double', 'logical'};
+variableNames = {'subLabel', 'n_epochs_kept', 'prop_rejected_total', ...
+                 'meanExponent', 'meanOffset', 'fitError', 'excluded'};
+
+main_table = table('Size', [0, numel(variableNames)], ...
+                   'VariableTypes', variableTypes, ...
+                   'VariableNames', variableNames);
 
 %% LOOP OVER SUBJECTS
 
@@ -81,6 +86,12 @@ for sub = 1:numel(Subjects)
             fitError = NaN;
         end
     end
+
+    newRow = table(string(subLabel), double(n_epochs_kept), double(prop_rejected_total), ...
+                double(meanExponent), double(meanOffset), double(fitError), logical(excluded), ...
+                'VariableNames', main_table.VariableNames);
+    
+    main_table = [main_table; newRow]; %# AGROW
 
     % plot PSD and aperiodic fit (fooofResults.data)
 
