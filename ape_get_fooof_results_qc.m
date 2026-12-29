@@ -2,6 +2,7 @@
 % pull epochs retained (also in percent from preproc logs), fit error/R² from the specparam fits, exponent, offset
 
 clear
+addpath("functions\")
 
 dateParams = struct('date_today', string(datetime('today', 'Format', 'yyyy-MM-dd')), ...
     'format', 'dd-MMM-yyyy HH:mm:ss', 'locale', 'de_DE');
@@ -88,7 +89,6 @@ for sub = 1%:numel(Subjects)
             meanExponent = mean([Options.FOOOF.aperiodics.exponent]);
             meanOffset = mean([Options.FOOOF.aperiodics.offset]);
             fitError = mean([Options.FOOOF.stats.r_squared]);
-            PSD = getSpecParamArray() % need to write/fix this function
             plotDataAvailable = true;
         else
             warning('[WARNING] No SpecParam file found for %s\n', subLabel)
@@ -109,13 +109,12 @@ for sub = 1%:numel(Subjects)
     % plot PSD and aperiodic fit
 
     if plotDataAvailable
-        cfg = [];
+        cfg = struct();
         cfg.Title = sprintf('%s: Spectrum and fit over all channels (N=%d)', subLabel, size(FooofData,2));
         cfg.Save = true;
         cfg.OutputFile = fullfile(subFolder, condFolder, sprintf('%s_spectrum_fit.png', subLabel));
 
-        PSD = FooofData.fooofed_spectrum;
-        Fit = FooofData.ap_fit;
+        [PSD, Fit] = getSpecParamArray(FooofData, freqs);
         
         plot_spectra_and_fit(freqs, PSD, Fit, cfg);
     end
@@ -153,17 +152,17 @@ function tableData = readVariablesFromTable(filepath, vars)
     tableData = readtable(filepath, opts);
 end
 
-function array = getSpecParamArray()
-    % function to pull aperiodic parameters into array (should get it in correct format for fieldtrip, so this function can also be used for PLS prep!)
-    nChannels = numel(FooofData);
+function [PSD, Fit] = getSpecParamArray(data, freqs)
+    % Input: struct of fooof output, freqs vector
+    nChannels = numel(data);
     nFreqs = numel(freqs);
     
     PSD = zeros(nChannels, nFreqs);
     Fit = zeros(nChannels, nFreqs);
     
     for ch = 1:nChannels
-        psdVector = FooofData(ch).fooofed_spectrum(:);
-        fitVector = FooofData(ch).ap_fit(:);
+        psdVector = data(ch).fooofed_spectrum(:);
+        fitVector = data(ch).ap_fit(:);
     
         if numel(psdVector) ~= nFreqs
             error('Channel %d has %d PSD values; expected %d.', ...
@@ -178,7 +177,7 @@ function array = getSpecParamArray()
         Fit(ch, :) = fitVector.';
     end
     
-    size(PSD)  % should be [59 915]
-    size(Fit)  % should be [59 915]
+    assert(all(size(PSD) == [nChannels nFreqs]) & all(size(Fit) == [nChannels nFreqs]), ...
+        sprintf('PSD and Fit arrays should be [%d %d], are [%d %d]', nChannels, nFreqs, size(PSD,1), size(PSD,2)))
 
 end
