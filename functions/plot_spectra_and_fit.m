@@ -93,6 +93,7 @@ plot(freqs, FitMean, '--', 'Color', FitCol, 'LineWidth', FitLineWidth);
 
 set(gcf, 'Visible', cfg.fig.visible, 'Color', cfg.fig.col, 'Position',cfg.fig.pos, 'Theme', cfg.fig.theme);
 set(gca, 'XScale', cfg.XScale, 'YScale', cfg.YScale, 'XTick', xt, 'XTickLabel', string(xt), 'XLim', [0 max(freqs)]);
+if isfield(cfg.ylim); set(gca, 'YLim', cfg.ylim); end
 xlabel(cfg.xlabel);
 ylabel(cfg.ylabel);
 title(cfg.Title);

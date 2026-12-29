@@ -125,6 +125,7 @@ for sub = 1:numel(Subjects)
         %cfg.fig.visible = 'on';
         cfg.SE = false;
         cfg.plot_observations = true; % will not be done if SE = true
+        cfg.ylim = [10^-4 10^2];
 
         [PSD, Fit] = getSpecParamArray(FooofData, freqs);
 
