@@ -42,7 +42,7 @@ main_table = table('Size', [0, numel(variableNames)], ...
 
 %% LOOP OVER SUBJECTS
 
-for sub = 1%:numel(Subjects)
+for sub = 1:numel(Subjects)
     excluded = false;
     plotDataAvailable = false;
     subLabel = Subjects(sub).name;

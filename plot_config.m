@@ -1,6 +1,6 @@
 %% Settings for plotting
 function plot_cfg = plot_config(numColours, secondaries)
-addpath("K:PhD\tools\birdmap-matlab-main\")
+addpath("K:\PhD\tools\birdmap-matlab-main\")
 plot_cfg = struct();
 
 %defaults: numColours = 1, secondaries = true
