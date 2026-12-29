@@ -130,9 +130,10 @@ for sub = 1%:numel(Subjects)
         close;
     end
 
-    writetable(main_table, fullfile(OutDir, 'all_subs_specparam_and_GOF.csv'))
-
 end
+
+writetable(main_table, fullfile(OutDir, 'all_subs_specparam_and_GOF.csv'))
+
 
 function filename = getLatestFile(folder, pattern)
     files = dir(fullfile(folder, pattern));
