@@ -4,8 +4,6 @@
 clear
 addpath("functions\")
 
-dateParams = struct('date_today', string(datetime('today', 'Format', 'yyyy-MM-dd')), ...
-    'format', 'dd-MMM-yyyy HH:mm:ss', 'locale', 'de_DE');
 
 DataRoot = "Z:\pb\KPP_KPN_joined\Aperiodic\Alena\Data\allApe\preproc";
 cond = "open";
@@ -24,8 +22,8 @@ vars_SpecParamLog = {'Subject', 'Status', 'Message'};
 filePattern_SpecParam = "*_timefreq_psd_average_specparam.mat";
 
 %% RESOLVE FILES AND FOLDERS
-epoching_log = getLatestFile(fullfile(qcRoot, "06_epoch_rej"), filePattern_EpochQC, dateParams);
-specparam_log = getLatestFile(specRoot, filePattern_SpecParam_Log, dateParams);
+epoching_log = getLatestFile(fullfile(qcRoot, "06_epoch_rej"), filePattern_EpochQC);
+specparam_log = getLatestFile(specRoot, filePattern_SpecParam_Log);
 
 epoching_info = readVariablesFromTable(epoching_log, vars_EpochQC);
 epoching_info = epoching_info(contains(lower(epoching_info.condition), cond), :);
@@ -136,21 +134,15 @@ for sub = 1%:numel(Subjects)
 
 end
 
-
-function filename = getLatestFile(folder, pattern, dateParams)
+function filename = getLatestFile(folder, pattern)
     files = dir(fullfile(folder, pattern));
     if isempty(files)
         filename = '';
         return
     elseif numel(files) > 1
-        logDates = {files.date};
-        logTimes = datetime(logDates, ...
-            'InputFormat', dateParams.format, ...
-            'Locale', dateParams.locale);
-        
-        [~, latestLogIdx] = max(logTimes);
-        filename = fullfile(files(latestLogIdx).folder, files(latestLogIdx).name);
-        warning('Multiple files found for %s: using latest log from %s', pattern, files(latestLogIdx).date);
+        [~, latestIdx] = max([files.datenum]);
+        filename = fullfile(files(latestIdx).folder, files(latestIdx).name);
+        warning('Multiple files found for %s: using latest log from %s', pattern, files(latestIdx).date);
     else
         filename = fullfile(files(1).folder, files(1).name);
     end
