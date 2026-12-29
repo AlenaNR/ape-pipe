@@ -13,6 +13,8 @@ cond = "open";
 specRoot = fullfile(DataRoot, "spectral\");%sub-10005\eyesopen\sub-10005"
 qcRoot   = fullfile(DataRoot, "derivatives\qc");
 
+OutDir = fullfile(specRoot, "QC");
+
 filePattern_EpochQC = "*summary_all_subjects.csv";
 vars_EpochQC = {'subject_id', 'condition', 'status' 'n_epochs_total', 'n_rejected_total', 'n_epochs_kept', 'prop_rejected_total'};
 
@@ -32,8 +34,8 @@ specparam_info = readVariablesFromTable(specparam_log, vars_SpecParamLog);
 Subjects = dir(fullfile(specRoot, 'sub*'));
 Subjects = Subjects([Subjects.isdir]);
 
-variableTypes = {'string', 'double', 'double', 'double', 'double', 'double', 'logical'};
-variableNames = {'subLabel', 'n_epochs_kept', 'prop_rejected_total', ...
+variableTypes = {'string', 'double', 'string', 'double', 'double', 'double', 'logical'};
+variableNames = {'subLabel', 'n_epochs_kept', 'percent_rejected', ...
                  'meanExponent', 'meanOffset', 'fitError', 'excluded'};
 
 main_table = table('Size', [0, numel(variableNames)], ...
@@ -57,6 +59,7 @@ for sub = 1%:numel(Subjects)
     else
         n_epochs_kept = epochRow.n_epochs_kept;
         prop_rejected_total = epochRow.prop_rejected_total;
+        percent_rejected = sprintf('%.3f', prop_rejected_total);
         if epochRow.status ~= "saved"
             excluded = true;
         end
@@ -99,7 +102,7 @@ for sub = 1%:numel(Subjects)
         end
     end
 
-    newRow = table(string(subLabel), double(n_epochs_kept), double(prop_rejected_total), ...
+    newRow = table(string(subLabel), double(n_epochs_kept), string(percent_rejected), ...
                 double(meanExponent), double(meanOffset), double(fitError), logical(excluded), ...
                 'VariableNames', variableNames);
     
@@ -109,16 +112,27 @@ for sub = 1%:numel(Subjects)
     % plot PSD and aperiodic fit
 
     if plotDataAvailable
-        cfg = struct();
-        cfg.Title = sprintf('%s: Spectrum and fit over all channels (N=%d)', subLabel, size(FooofData,2));
+        cfg = plot_config(2, true);
+        cfg.Title = sprintf('%s: Spectrum and fit (nEpochs = %d/%d)', subLabel, n_epochs_kept, epochRow.n_epochs_total);
         cfg.Save = true;
-        cfg.OutputFile = fullfile(subFolder, condFolder, sprintf('%s_spectrum_fit.png', subLabel));
+        if prop_rejected_total > 0.75
+            cfg.OutputFile = fullfile(OutDir, "plots", condFolder, sprintf('Check_spectrum_fit_%s.png', subLabel));
+        else
+            cfg.OutputFile = fullfile(OutDir, "plots", condFolder, sprintf('spectrum_fit_%s.png', subLabel));
+        end
+
+        %cfg.fig.visible = 'on';
+        cfg.SE = false;
+        cfg.plot_observations = true; % will not be done if SE = true
 
         [PSD, Fit] = getSpecParamArray(FooofData, freqs);
-        
+
         plot_spectra_and_fit(freqs, PSD, Fit, cfg);
+
+        close;
     end
 
+    writetable(main_table, fullfile(OutDir, 'all_subs_specparam_and_GOF.csv'))
 
 end
 
