@@ -257,3 +257,4 @@ descriptiveTable{12,7} = sprintf('%.3f', groupStats.medication.chi2);
 descriptivesTable = cell2table(descriptiveTable, 'VariableNames', ...
     {'Variable', 'Total', 'HC', 'ANX', 'OCD', 'ANX_OCD', 'GroupComparison'});
 
+writetable(descriptivesTable, fullfile(SDroot, 'descriptives_per_group_and group_comparisons.csv'))
