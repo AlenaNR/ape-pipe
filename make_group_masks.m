@@ -1,4 +1,4 @@
-%% PREP PLS
+%% GROUP MASKS
 
 DataRoot = "Z:\pb\KPP_KPN_joined\Aperiodic\Alena\Data\allApe";
 addpath(DataRoot)
