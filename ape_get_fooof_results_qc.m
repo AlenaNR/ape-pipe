@@ -4,6 +4,7 @@
 clear
 addpath("functions\")
 
+do_plots = false;
 
 DataRoot = "Z:\pb\KPP_KPN_joined\Aperiodic\Alena\Data\allApe\preproc";
 cond = "open";
@@ -34,7 +35,7 @@ Subjects = Subjects([Subjects.isdir]);
 
 variableTypes = {'string', 'double', 'string', 'double', 'double', 'double', 'logical'};
 variableNames = {'subLabel', 'n_epochs_kept', 'percent_rejected', ...
-                 'meanExponent', 'meanOffset', 'fitError', 'excluded'};
+                 'meanExponent', 'meanOffset', 'fitError_Rsquared', 'excluded'};
 
 main_table = table('Size', [0, numel(variableNames)], ...
                    'VariableTypes', variableTypes, ...
@@ -57,7 +58,7 @@ for sub = 1:numel(Subjects)
     else
         n_epochs_kept = epochRow.n_epochs_kept;
         prop_rejected_total = epochRow.prop_rejected_total;
-        percent_rejected = sprintf('%.3f', prop_rejected_total);
+        percent_rejected = sprintf('%.2f', prop_rejected_total*100);
         if epochRow.status ~= "saved"
             excluded = true;
         end
@@ -100,8 +101,10 @@ for sub = 1:numel(Subjects)
         end
     end
 
+    % for the table round to 3 decimal points
     newRow = table(string(subLabel), double(n_epochs_kept), string(percent_rejected), ...
-                double(meanExponent), double(meanOffset), double(fitError), logical(excluded), ...
+                round(double(meanExponent), 3), round(double(meanOffset), 3), ...
+                round(double(fitError), 3), logical(excluded), ...
                 'VariableNames', variableNames);
     
     % collect parameters in table
@@ -109,7 +112,7 @@ for sub = 1:numel(Subjects)
 
     % plot PSD and aperiodic fit
 
-    if plotDataAvailable
+    if do_plots && plotDataAvailable
         cfg = plot_config(2, true);
         cfg.Title = sprintf('%s: Spectrum and fit (nEpochs = %d/%d)', subLabel, n_epochs_kept, epochRow.n_epochs_total);
         cfg.Save = true;
