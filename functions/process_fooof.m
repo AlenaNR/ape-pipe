@@ -27,7 +27,83 @@ function varargout = process_fooof(varargin)
 %
 % Authors: Luc Wilson, Francois Tadel, 2020-2024
 
+if nargin >= 1 && (ischar(varargin{1}) || isstring(varargin{1})) && strcmpi(varargin{1}, 'Standalone')
+    if nargin ~= 4
+        error('Standalone usage: process_fooof(''Standalone'', PsdMat, freqRange, settings).');
+    end
+    varargout{1} = RunStandalone(varargin{2}, varargin{3}, varargin{4});
+    return;
+end
+
 eval(macro_method);
+end
+
+
+%% ===== STANDALONE ENTRY POINT =====
+function PsdMat = RunStandalone(PsdMat, freqRange, settings)
+    requiredFields = {'TF', 'Freqs', 'RowNames', 'Comment'};
+    if ~isstruct(PsdMat) || ~all(isfield(PsdMat, requiredFields))
+        error('PsdMat must contain TF, Freqs, RowNames, and Comment fields.');
+    end
+    if iscell(PsdMat.Freqs)
+        error('FOOOF cannot be computed with PSD using frequency bands.');
+    end
+    if ~isstruct(settings) || ~all(isfield(settings, ...
+            {'peakwidth', 'maxpeaks', 'minpeakheight', 'proxthresh', 'apermode'}))
+        error('settings must define peakwidth, maxpeaks, minpeakheight, proxthresh, and apermode.');
+    end
+    if any(freqRange < 0) || numel(freqRange) ~= 2 || freqRange(1) >= freqRange(2)
+        error('Invalid frequency range.');
+    end
+
+    opt.freq_range = freqRange;
+    opt.peak_width_limits = settings.peakwidth;
+    opt.max_peaks = settings.maxpeaks;
+    opt.min_peak_height = settings.minpeakheight / 10;
+    opt.aperiodic_mode = settings.apermode;
+    opt.peak_threshold = 2;
+    opt.border_threshold = 1;
+    opt.return_spectrum = 0;
+    opt.power_line = '50';
+    opt.proximity_threshold = settings.proxthresh;
+    opt.optim_obj = 'leastsquare';
+    opt.peak_type = 'gaussian';
+    opt.guess_weight = 'weak';
+    opt.thresh_after = true;
+    opt.sort_type = 'param';
+    opt.sort_param = 'frequency';
+    opt.sort_bands = [];
+
+    if (opt.freq_range(1) == 0) && (PsdMat.Freqs(1) == 0) && (numel(PsdMat.Freqs) >= 2)
+        opt.freq_range(1) = PsdMat.Freqs(2);
+    end
+
+    hasOptimTools = exist('fmincon', 'file') == 2;
+    [FOOOF_freqs, FOOOF_data, errMsg] = FOOOF_matlab(PsdMat.TF, PsdMat.Freqs, opt, hasOptimTools);
+    if ~isempty(errMsg)
+        error('FOOOF fitting failed: %s', errMsg);
+    end
+
+    TFfooof = PsdMat.TF(:,1,ismember(PsdMat.Freqs, FOOOF_freqs));
+    [ePeaks, eAperiodics, eStats] = FOOOF_analysis(FOOOF_data, PsdMat.RowNames, ...
+        TFfooof, opt.max_peaks, opt.sort_type, opt.sort_param, opt.sort_bands);
+    PsdMat.Options.FOOOF = struct(...
+        'options', opt, ...
+        'freqs', FOOOF_freqs, ...
+        'data', FOOOF_data, ...
+        'peaks', ePeaks, ...
+        'aperiodics', eAperiodics, ...
+        'stats', eStats);
+
+    mstag = '';
+    if ~isempty(strfind(opt.optim_obj, 'negloglike'))
+        mstag = 'ms-';
+    end
+    if ~isempty(strfind(PsdMat.Comment, 'PSD:'))
+        PsdMat.Comment = strrep(PsdMat.Comment, 'PSD:', [mstag 'specparam:']);
+    else
+        PsdMat.Comment = strcat(PsdMat.Comment, [' | ' mstag 'specparam']);
+    end
 end
 
 
@@ -273,10 +349,14 @@ function [fs, fg, errMsg] = FOOOF_matlab_nll(TF, Freqs, opt, hOT)
             'error',            [],...
             'r_squared',        []);
     % Iterate across channels
-    bst_progress('text','Standby: ms-specparam is running in parallel');
+    if exist('bst_progress', 'file') == 2
+        bst_progress('text','Standby: ms-specparam is running in parallel');
+    end
     try
         parfor chan = 1:nChan
-            bst_progress('set', bst_round(chan / nChan,2) * 100);
+            if exist('bst_progress', 'file') == 2
+                bst_progress('set', round(chan / nChan, 2) * 100);
+            end
             % Fit aperiodic
             aperiodic_pars = robust_ap_fit(fs, spec(chan,:), opt.aperiodic_mode);
             % Remove aperiodic
@@ -413,7 +493,9 @@ function [fs, fg, errMsg] = FOOOF_matlab(TF, Freqs, opt, hOT)
             'r_squared',        []);
     % Iterate across channels
     for chan = 1:nChan
-        bst_progress('set', round(chan./nChan.*100));
+        if exist('bst_progress', 'file') == 2
+            bst_progress('set', round(chan./nChan.*100));
+        end
         % Fit aperiodic
         aperiodic_pars = robust_ap_fit(fs, spec(chan,:), opt.aperiodic_mode);
         % Remove aperiodic
@@ -643,7 +725,7 @@ function aperiodic_params = robust_ap_fit(freqs, power_spectrum, aperiodic_mode)
     flatspec(flatspec(:) < 0) = 0;
 
     % Use percential threshold, in terms of # of points, to extract and re-fit
-    perc_thresh = bst_prctile(flatspec, 0.025);
+    perc_thresh = local_prctile(flatspec, 0.025);
     perc_mask = flatspec <= perc_thresh;
     freqs_ignore = freqs(perc_mask);
     spectrum_ignore = power_spectrum(perc_mask);
@@ -661,6 +743,21 @@ function aperiodic_params = robust_ap_fit(freqs, power_spectrum, aperiodic_mode)
             aperiodic_params = fminsearch(@error_expo_function, guess_vec, options, freqs_ignore, spectrum_ignore);
     end
 end
+
+
+function value = local_prctile(values, proportion)
+    values = sort(values(:));
+    if isempty(values)
+        value = NaN;
+        return;
+    end
+    position = 1 + (numel(values) - 1) * proportion;
+    lowerIndex = floor(position);
+    upperIndex = ceil(position);
+    weight = position - lowerIndex;
+    value = values(lowerIndex) + weight * (values(upperIndex) - values(lowerIndex));
+end
+
 
 function spectrum_flat = flatten_spectrum(freqs, power_spectrum, robust_aperiodic_params, aperiodic_mode)
 %       Flatten the power spectrum by removing the aperiodic component.
