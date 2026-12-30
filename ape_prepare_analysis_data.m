@@ -21,6 +21,8 @@ if ~isempty(missingVariables)
         strjoin(missingVariables, ", "));
 end
 
+% TO-DO: can't this be pulled dynamically from the dictionary I just created?
+
 scaleVariables = ["ASIsum", "BDI_2", "OCI_R", "PSQ_Gesamt", "BIS", ...
     "BAS_Antrieb", "BAS_Spasssuche", "BAS_Belohnungsempfaenglichkeit", ...
     "STAI_T", "STAI_S", "PSWQ", "IUS12_Gesamt"];
